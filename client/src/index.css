@@ -43,3 +43,13 @@
   .badge-orange { @apply badge bg-orange-100 text-orange-700; }
   .badge-blue   { @apply badge bg-blue-100 text-blue-700; }
 }
+
+@layer utilities {
+  .animate-slide-up {
+    animation: slideUp 0.25s ease-out;
+  }
+  @keyframes slideUp {
+    from { transform: translateY(24px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+  }
+}

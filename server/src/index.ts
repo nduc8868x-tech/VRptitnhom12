@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import http from 'http';
 import { Server as SocketIO } from 'socket.io';
 
+import path from 'path';
 import { authRouter } from './auth/auth.router';
 import { productsRouter } from './products/products.router';
 import { couponsRouter } from './coupons/coupons.router';
@@ -13,6 +14,7 @@ import { adminRouter } from './admin/admin.router';
 import { roomsRouter } from './rooms/rooms.router';
 import { ordersRouter } from './orders/orders.router';
 import { usersRouter } from './users/users.router';
+import { uploadRouter } from './upload/upload.router';
 import { seedInitialData } from './products/products.service';
 
 const app = express();
@@ -38,8 +40,10 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
+app.use('/uploads', express.static(path.join(__dirname, '..', '..', 'client', 'public', 'uploads')));
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
+app.use('/api/v1/upload',   uploadRouter);
 app.use('/api/v1/auth',     authRouter);
 app.use('/api/v1/products', productsRouter);
 app.use('/api/v1/coupons',  couponsRouter);

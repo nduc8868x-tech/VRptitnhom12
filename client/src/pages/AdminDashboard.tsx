@@ -2,16 +2,18 @@ import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Users, Store, Package, ShoppingBag, TrendingUp,
-  CheckCircle, XCircle, Eye, ToggleLeft, ToggleRight, Plus, X
+  CheckCircle, XCircle, Eye, ToggleLeft, ToggleRight, Plus, X, Pencil
 } from 'lucide-react';
 import { formatVND } from '../utils/format';
 import { useAuthStore } from '../store/authStore';
 import {
   getAdminStats, getAdminSellers, updateSellerStatus,
-  getAdminProducts, updateProductStatus,
+  getAdminProducts, updateProductStatus, updateAdminProduct,
   getAdminCoupons, createCoupon, toggleCoupon,
+  getProductImages, addProductImage, deleteProductImage, setImagePrimary, uploadImage,
+  getAdminCategories, createAdminProduct,
 } from '../api/admin';
-import type { AdminStats, AdminSeller, AdminProduct, AdminCoupon, CouponInput } from '../api/admin';
+import type { AdminStats, AdminSeller, AdminProduct, AdminCoupon, CouponInput, AdminProductInput, ProductImage, AdminCategory, ProductCreateInput } from '../api/admin';
 
 type Tab = 'overview' | 'sellers' | 'products' | 'coupons';
 
@@ -27,6 +29,342 @@ const STATUS_COLOR: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-500',
   inactive: 'bg-red-100 text-red-600',
 };
+
+// ─── Product Edit Form ────────────────────────────────────────────────────────
+
+function ProductEditForm({ product, onSave, onClose }: {
+  product: AdminProduct;
+  onSave: (id: string, data: AdminProductInput) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [form, setForm] = useState<AdminProductInput>({
+    name: product.name,
+    price: product.price,
+    salePrice: product.salePrice ?? undefined,
+    description: product.description ?? '',
+  });
+  const [images, setImages] = useState<ProductImage[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  const set = (k: keyof AdminProductInput, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+
+  // Load ảnh khi mở modal
+  useEffect(() => {
+    let cancelled = false;
+    getProductImages(product.id)
+      .then(imgs => { if (!cancelled) setImages(imgs); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [product.id]);
+
+  const handleUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploading(true);
+    try {
+      for (const file of Array.from(files)) {
+        const url = await uploadImage(file);
+        const isFirst = images.length === 0;
+        const img = await addProductImage(product.id, url, isFirst);
+        setImages(prev => [...prev, img]);
+      }
+    } catch {
+      setError('Lỗi upload ảnh.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDelete = async (img: ProductImage) => {
+    try {
+      await deleteProductImage(product.id, img.id);
+      setImages(prev => prev.filter(i => i.id !== img.id));
+    } catch {
+      setError('Lỗi xóa ảnh.');
+    }
+  };
+
+  const handleSetPrimary = async (img: ProductImage) => {
+    try {
+      await setImagePrimary(product.id, img.id);
+      setImages(prev => prev.map(i => ({ ...i, isPrimary: i.id === img.id })));
+    } catch {
+      setError('Lỗi đặt ảnh chính.');
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name?.trim()) { setError('Tên sản phẩm là bắt buộc.'); return; }
+    if (!form.price || form.price <= 0) { setError('Giá phải lớn hơn 0.'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await onSave(product.id, {
+        name: form.name.trim(),
+        price: form.price,
+        salePrice: form.salePrice || null,
+        description: form.description?.trim() || undefined,
+      });
+      onClose();
+    } catch {
+      setError('Lỗi khi lưu sản phẩm.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b border-gray-100 sticky top-0 bg-white z-10">
+          <h2 className="text-lg font-bold">Chỉnh sửa sản phẩm</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          {/* ── Ảnh sản phẩm ── */}
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-sm font-medium text-gray-700">Ảnh sản phẩm</label>
+              <span className="text-xs text-gray-400">{images.length} ảnh · ⭐ = ảnh chính</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              {images.map(img => (
+                <div key={img.id} className="relative group aspect-square rounded-xl overflow-hidden bg-gray-100 border-2 border-transparent"
+                  style={img.isPrimary ? { borderColor: '#f59e0b' } : {}}>
+                  <img src={img.url} alt="" className="w-full h-full object-cover" />
+                  <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleSetPrimary(img)}
+                      title="Đặt làm ảnh chính"
+                      className="w-7 h-7 rounded-full bg-yellow-400 text-white flex items-center justify-center text-xs font-bold hover:bg-yellow-500"
+                    >⭐</button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(img)}
+                      title="Xóa ảnh"
+                      className="w-7 h-7 rounded-full bg-red-500 text-white flex items-center justify-center hover:bg-red-600"
+                    ><X size={12} /></button>
+                  </div>
+                  {img.isPrimary && (
+                    <div className="absolute top-1 left-1 bg-yellow-400 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
+                      Chính
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              {/* Nút upload */}
+              <label className="aspect-square rounded-xl border-2 border-dashed border-gray-300 hover:border-primary-400 hover:bg-primary-50 transition cursor-pointer flex flex-col items-center justify-center gap-1 text-gray-400 hover:text-primary-600">
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className="hidden"
+                  onChange={e => handleUpload(e.target.files)}
+                  disabled={uploading}
+                />
+                {uploading
+                  ? <div className="w-5 h-5 border-2 border-primary-400 border-t-transparent rounded-full animate-spin" />
+                  : <><Plus size={20} /><span className="text-xs">Thêm ảnh</span></>
+                }
+              </label>
+            </div>
+            <p className="text-xs text-gray-400 mt-1.5">Hover vào ảnh để xóa hoặc đặt làm ảnh chính. Tối đa 8MB/ảnh.</p>
+          </div>
+
+          {/* ── Thông tin ── */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Tên sản phẩm *</label>
+              <input value={form.name ?? ''} onChange={e => set('name', e.target.value)} className="input w-full" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Giá gốc (₫) *</label>
+                <input type="number" min={0} value={form.price ?? ''} onChange={e => set('price', Number(e.target.value))} className="input w-full" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Giá khuyến mãi (₫)</label>
+                <input type="number" min={0} value={form.salePrice ?? ''} onChange={e => set('salePrice', e.target.value ? Number(e.target.value) : undefined)} className="input w-full" placeholder="Để trống nếu không có" />
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Mô tả</label>
+              <textarea value={form.description ?? ''} onChange={e => set('description', e.target.value)} rows={3} className="input w-full resize-none" />
+            </div>
+            {error && <p className="text-sm text-red-500">{error}</p>}
+            <div className="flex gap-3 pt-1">
+              <button type="button" onClick={onClose} className="btn btn-outline flex-1">Hủy</button>
+              <button type="submit" disabled={saving} className="btn btn-primary flex-1 disabled:opacity-60">
+                {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Product Create Form ──────────────────────────────────────────────────────
+
+function ProductCreateForm({ sellers, onSave, onClose }: {
+  sellers: AdminSeller[];
+  onSave: (product: AdminProduct) => void;
+  onClose: () => void;
+}) {
+  const [form, setForm] = useState<ProductCreateInput>({
+    name: '',
+    sellerId: sellers[0]?.id ?? '',
+    categoryId: '',
+    price: 0,
+    stock: 0,
+    status: 'active',
+  });
+  const [categories, setCategories] = useState<AdminCategory[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getAdminCategories().then(setCategories).catch(() => {});
+  }, []);
+
+  const set = (k: keyof ProductCreateInput, v: unknown) => setForm(f => ({ ...f, [k]: v }));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.name.trim()) { setError('Tên sản phẩm là bắt buộc.'); return; }
+    if (!form.price || form.price <= 0) { setError('Giá phải lớn hơn 0.'); return; }
+    if (!form.sellerId) { setError('Chọn gian hàng.'); return; }
+    if (!form.categoryId) { setError('Chọn danh mục.'); return; }
+    setSaving(true);
+    setError('');
+    try {
+      const product = await createAdminProduct({
+        ...form,
+        name: form.name.trim(),
+        salePrice: form.salePrice || undefined,
+        description: form.description?.trim() || undefined,
+      });
+      onSave(product);
+      onClose();
+    } catch {
+      setError('Lỗi khi tạo sản phẩm.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between p-5 border-b border-gray-100 sticky top-0 bg-white z-10">
+          <h2 className="text-lg font-bold">Thêm sản phẩm mới</h2>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X size={20} /></button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên sản phẩm *</label>
+            <input
+              value={form.name}
+              onChange={e => set('name', e.target.value)}
+              className="input w-full"
+              placeholder="VD: Sofa Armand 3 chỗ"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Gian hàng *</label>
+              <select value={form.sellerId} onChange={e => set('sellerId', e.target.value)} className="input w-full">
+                {sellers.filter(s => s.status === 'active').map(s => (
+                  <option key={s.id} value={s.id}>{s.shopName}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Danh mục *</label>
+              <select value={form.categoryId} onChange={e => set('categoryId', e.target.value)} className="input w-full">
+                <option value="">-- Chọn danh mục --</option>
+                {categories.map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Giá gốc (₫) *</label>
+              <input
+                type="number" min={0}
+                value={form.price || ''}
+                onChange={e => set('price', Number(e.target.value))}
+                className="input w-full"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Giá khuyến mãi (₫)</label>
+              <input
+                type="number" min={0}
+                value={form.salePrice ?? ''}
+                onChange={e => set('salePrice', e.target.value ? Number(e.target.value) : undefined)}
+                className="input w-full"
+                placeholder="Để trống nếu không có"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Tồn kho</label>
+              <input
+                type="number" min={0}
+                value={form.stock ?? 0}
+                onChange={e => set('stock', Number(e.target.value))}
+                className="input w-full"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Trạng thái</label>
+              <select value={form.status ?? 'active'} onChange={e => set('status', e.target.value)} className="input w-full">
+                <option value="active">Công khai</option>
+                <option value="draft">Nháp</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Mô tả</label>
+            <textarea
+              value={form.description ?? ''}
+              onChange={e => set('description', e.target.value)}
+              rows={3}
+              className="input w-full resize-none"
+              placeholder="Mô tả ngắn về sản phẩm..."
+            />
+          </div>
+
+          <p className="text-xs text-gray-400">Sau khi tạo, bạn có thể thêm ảnh bằng nút chỉnh sửa ✏️ trong bảng sản phẩm.</p>
+
+          {error && <p className="text-sm text-red-500">{error}</p>}
+          <div className="flex gap-3 pt-1">
+            <button type="button" onClick={onClose} className="btn btn-outline flex-1">Hủy</button>
+            <button type="submit" disabled={saving} className="btn btn-primary flex-1 disabled:opacity-60">
+              {saving ? 'Đang tạo...' : 'Tạo sản phẩm'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 // ─── Coupon Form ──────────────────────────────────────────────────────────────
 
@@ -122,6 +460,8 @@ export function AdminDashboard() {
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCouponForm, setShowCouponForm] = useState(false);
+  const [showCreateProduct, setShowCreateProduct] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -152,6 +492,23 @@ export function AdminDashboard() {
     const next = current === 'active' ? 'inactive' : 'active';
     await updateProductStatus(id, next as 'active' | 'inactive');
     setProducts(prev => prev.map(p => p.id === id ? { ...p, status: next } : p));
+  };
+
+  const handleUpdateProduct = async (id: string, data: AdminProductInput) => {
+    await updateAdminProduct(id, data);
+    setProducts(prev => prev.map(p => p.id === id ? {
+      ...p,
+      name: data.name ?? p.name,
+      price: data.price ?? p.price,
+      salePrice: data.salePrice ?? p.salePrice,
+      description: data.description ?? p.description,
+      primaryImage: data.primaryImage ?? p.primaryImage,
+    } : p));
+  };
+
+  const handleProductCreated = (product: AdminProduct) => {
+    setProducts(prev => [product, ...prev]);
+    setProductTotal(prev => prev + 1);
   };
 
   const handleCreateCoupon = async (data: CouponInput) => {
@@ -329,7 +686,12 @@ export function AdminDashboard() {
       {/* Products */}
       {tab === 'products' && (
         <div>
-          <p className="text-sm text-gray-500 mb-4">{productTotal} sản phẩm</p>
+          <div className="flex items-center justify-between mb-4">
+            <p className="text-sm text-gray-500">{productTotal} sản phẩm</p>
+            <button onClick={() => setShowCreateProduct(true)} className="btn btn-primary btn-sm gap-1.5">
+              <Plus size={15} /> Thêm sản phẩm
+            </button>
+          </div>
           <div className="card overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 text-xs text-gray-500 uppercase tracking-wide">
@@ -372,6 +734,13 @@ export function AdminDashboard() {
                           className="p-1.5 rounded-lg text-gray-400 hover:text-primary-600 hover:bg-primary-50 transition"
                         >
                           {p.status === 'active' ? <ToggleRight size={16} className="text-green-500" /> : <ToggleLeft size={16} />}
+                        </button>
+                        <button
+                          onClick={() => setEditingProduct(p)}
+                          title="Chỉnh sửa"
+                          className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 transition"
+                        >
+                          <Pencil size={14} />
                         </button>
                         <Link to={`/product/${p.slug}`} className="p-1.5 rounded-lg text-gray-400 hover:text-primary-600 hover:bg-primary-50 transition">
                           <Eye size={14} />
@@ -453,6 +822,22 @@ export function AdminDashboard() {
         <CouponForm
           onSave={handleCreateCoupon}
           onClose={() => setShowCouponForm(false)}
+        />
+      )}
+
+      {showCreateProduct && (
+        <ProductCreateForm
+          sellers={sellers}
+          onSave={handleProductCreated}
+          onClose={() => setShowCreateProduct(false)}
+        />
+      )}
+
+      {editingProduct && (
+        <ProductEditForm
+          product={editingProduct}
+          onSave={handleUpdateProduct}
+          onClose={() => setEditingProduct(null)}
         />
       )}
     </div>

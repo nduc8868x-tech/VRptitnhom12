@@ -1,7 +1,10 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Star, Box, LayoutDashboard } from 'lucide-react';
 import { ProductCard } from '../components/ui/ProductCard';
-import { MOCK_PRODUCTS, STYLES } from '../data/mockProducts';
+import { STYLES } from '../data/mockProducts';
+import { getProducts } from '../api/products';
+import type { Product } from '../types';
 
 const HERO_FEATURES = [
   { icon: Box,             title: 'Xem 3D trực tiếp',    desc: 'Xoay 360°, đổi màu, xem thực tế' },
@@ -10,8 +13,17 @@ const HERO_FEATURES = [
 ];
 
 export function HomePage() {
-  const featured = MOCK_PRODUCTS.filter(p => p.ratingAvg >= 4.5).slice(0, 4);
-  const bestSellers = [...MOCK_PRODUCTS].sort((a, b) => b.soldCount - a.soldCount).slice(0, 4);
+  const [featured, setFeatured] = useState<Product[]>([]);
+  const [bestSellers, setBestSellers] = useState<Product[]>([]);
+
+  useEffect(() => {
+    getProducts({ sortBy: 'rating', limit: 4 })
+      .then(r => setFeatured(r.products))
+      .catch(() => {});
+    getProducts({ sortBy: 'sold', limit: 4 })
+      .then(r => setBestSellers(r.products))
+      .catch(() => {});
+  }, []);
 
   return (
     <div>
@@ -57,12 +69,17 @@ export function HomePage() {
       <section className="py-12 px-4 max-w-7xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <h2 className="text-2xl font-bold text-gray-900">Sản phẩm nổi bật</h2>
-          <Link to="/shop" className="text-sm text-primary-600 hover:underline flex items-center gap-1">
+          <Link to="/shop?sort=rating" className="text-sm text-primary-600 hover:underline flex items-center gap-1">
             Xem tất cả <ArrowRight size={14} />
           </Link>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {featured.map(p => <ProductCard key={p.id} product={p} />)}
+          {featured.length > 0
+            ? featured.map(p => <ProductCard key={p.id} product={p} />)
+            : Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-[3/4] rounded-2xl bg-gray-100 animate-pulse" />
+              ))
+          }
         </div>
       </section>
 
@@ -89,7 +106,12 @@ export function HomePage() {
           </Link>
         </div>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {bestSellers.map(p => <ProductCard key={p.id} product={p} />)}
+          {bestSellers.length > 0
+            ? bestSellers.map(p => <ProductCard key={p.id} product={p} />)
+            : Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="aspect-[3/4] rounded-2xl bg-gray-100 animate-pulse" />
+              ))
+          }
         </div>
       </section>
 

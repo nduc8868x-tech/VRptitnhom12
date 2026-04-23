@@ -30,6 +30,7 @@
 | **3D Visualization** | Model 3D cho từng sản phẩm, xem trước trực quan |
 | **Room Designer** | Sắp xếp đồ vật trong phòng 3D, lưu và chia sẻ thiết kế |
 | **Community** | Thư viện thiết kế cộng đồng, moodboard, chia sẻ |
+| **Virtual Showroom** | Khám phá phòng mẫu 3D theo góc nhìn FPS, click đồ vật để mua ngay |
 
 ---
 
@@ -77,6 +78,7 @@
 - Lọc theo: loại phòng, phong cách (Scandinavian, Industrial, Japandi...), giá, thương hiệu, kích thước
 - Tìm kiếm full-text theo tên sản phẩm
 - Sắp xếp theo: mới nhất, giá tăng/giảm, đánh giá cao nhất, bán chạy nhất
+- Bộ lọc giá (maxPrice) chỉ áp dụng khi người dùng thực sự chọn — mặc định không giới hạn giá trên để hiển thị đầy đủ sản phẩm mọi mức giá
 
 #### FR-07: Trang chi tiết sản phẩm
 
@@ -120,11 +122,12 @@
 
 #### FR-12: Admin Dashboard
 
-- Quản lý tài khoản người dùng và thương nhân
-- Duyệt / từ chối gian hàng mới và sản phẩm mới
-- Quản lý danh mục, phong cách, thương hiệu
-- Thống kê doanh thu, đơn hàng, lượt truy cập
-- Quản lý mã giảm giá và chương trình khuyến mãi
+- **Tổng quan**: thống kê tổng user, gian hàng (active / pending), sản phẩm, doanh thu
+- **Gian hàng**: xem danh sách toàn bộ, duyệt / từ chối / tạm khóa, lọc theo trạng thái (pending / active / suspended)
+- **Sản phẩm**: xem toàn hệ thống, toggle ẩn/hiện, chỉnh sửa tên/giá/giá KM/mô tả, **thêm sản phẩm mới** (chọn gian hàng + danh mục, đặt trạng thái active/nháp ngay khi tạo)
+- **Ảnh sản phẩm**: upload nhiều ảnh từ máy tính, đặt ảnh chính (⭐), xóa ảnh — hỗ trợ tối đa 8 MB/ảnh
+- **Mã giảm giá**: tạo coupon (phần trăm hoặc số tiền cố định), giới hạn lượt dùng, ngày hết hạn, bật/tắt từng coupon
+- Upload ảnh qua `POST /api/v1/upload/image` (Multer), lưu tại `client/public/uploads/`, phục vụ qua `/uploads/` static
 
 #### FR-13: Đánh giá & Review
 
@@ -146,6 +149,17 @@
 - Like, lưu thiết kế yêu thích của cộng đồng
 - **Moodboard**: tạo bảng tổng hợp sản phẩm yêu thích theo chủ đề
 - Chia sẻ moodboard lên mạng xã hội
+
+#### FR-17: Virtual Showroom 3D
+
+- Gallery phòng mẫu với bộ lọc theo loại phòng (living, bedroom, kitchen, bathroom, office, villa) và phong cách (Modern, Scandinavian, Minimalist, Industrial, Classic, Japandi)
+- Phòng "Sắp ra mắt" hiển thị grayscale + overlay khóa, không thể click
+- Vào phòng bằng click → chế độ FPS (Pointer Lock API): WASD di chuyển, chuột xoay camera
+- Camera bị giới hạn trong `roomSize` — không đi xuyên tường (wall margin 0.4m)
+- Click trực tiếp lên đồ vật trong GLB → popup hiển thị tên, giá, ảnh sản phẩm
+- Nút "Thêm vào giỏ hàng" trong popup — tự đóng sau 1.5 giây
+- Nút "Xem chi tiết" → chuyển sang `/product/:slug`
+- Per-room `cameraHeight` và `cameraStart` để tinh chỉnh góc nhìn mỗi phòng
 
 #### FR-16: Công cụ so sánh sản phẩm *(Backlog — Phase 2)*
 
@@ -195,20 +209,24 @@
 
 | Layer | Công nghệ | Lý do chọn |
 |---|---|---|
-| **Frontend** | React 18 + TypeScript | Component-based, type safety, hệ sinh thái phong phú |
-| **Routing** | React Router v6 | SPA routing chuẩn cho React |
-| **State Management** | Zustand | Nhẹ hơn Redux, phù hợp cart/auth/design state |
-| **Styling** | Tailwind CSS | Utility-first, nhanh và nhất quán |
-| **3D Rendering** | Three.js + React Three Fiber | Three.js qua React component pattern |
-| **2D Canvas** | HTML5 Canvas API + Konva.js | Vẽ floor plan 2D tương tác |
+| **Frontend** | React 19 + TypeScript 5.9 | Component-based, type safety, hệ sinh thái phong phú |
+| **Build Tool** | Vite 8 | Dev server nhanh, HMR tức thì, bundle tối ưu cho production |
+| **Routing** | React Router DOM v7 | SPA routing chuẩn cho React |
+| **State Management** | Zustand 5 | Nhẹ hơn Redux, phù hợp cart/auth/design state |
+| **Styling** | Tailwind CSS 3 | Utility-first, nhanh và nhất quán |
+| **Icons** | Lucide React | Bộ icon SVG nhất quán, tree-shakeable |
+| **3D Rendering** | Three.js 0.183 + React Three Fiber 9 + Drei 10 | Three.js qua React component pattern; Drei cung cấp helpers sẵn có |
+| **3D CSG** | three-bvh-csg 0.0.18 | Cắt lỗ cửa/cửa sổ trên geometry tường 3D |
+| **2D Canvas** | HTML5 Canvas API (tự triển khai) | Vẽ floor plan 2D tương tác — không dùng Konva.js |
+| **HTTP Client** | Axios 1 | Request API với interceptors tự động refresh token |
 | **Backend** | Node.js + Express + TypeScript | REST API, middleware, auth — nhẹ hơn NestJS, ít boilerplate, phù hợp team nhỏ |
 | **Database** | SQLite | File-based, không cần server riêng — phù hợp development nhanh; dễ migrate sang PostgreSQL khi production |
-| **ORM** | Prisma | Type-safe database queries |
+| **ORM** | Prisma 6 | Type-safe database queries |
 | **Auth** | JWT + bcrypt + Google OAuth | Xác thực người dùng |
 | **File Storage** | AWS S3 | Lưu ảnh sản phẩm và model 3D (GLB/GLTF) — hỗ trợ presigned PUT URL, phù hợp flow upload đã thiết kế |
 | **Thanh toán** | VNPay SDK, MoMo API | Cổng thanh toán Việt Nam |
 | **Deployment** | Frontend: Vercel / Netlify; Backend: Railway / Render | Free/low-cost hosting |
-| **Real-time** | Socket.io | Order status tracking realtime, push notification trạng thái đơn hàng đến client |
+| **Real-time** | Socket.io 4 | Order status tracking realtime, push notification trạng thái đơn hàng đến client |
 | **Search** | SQLite FTS5 | Tìm kiếm sản phẩm — dùng FTS5 virtual table (`CREATE VIRTUAL TABLE products_fts USING fts5(...)`), không cần service ngoài |
 
 ---
@@ -272,25 +290,33 @@ Kiến trúc **Client–Server** với frontend React SPA giao tiếp với back
 
 | Module | Thư mục / File | Trách nhiệm |
 |---|---|---|
-| Pages | `pages/` | Shop, ProductDetail, Cart, Checkout, RoomDesigner, Profile, SellerDashboard |
-| Components | `components/` | ProductCard, Cart, Navbar, 3DViewer, RoomCanvas, ReviewList... |
-| 3D Core | `components/3d/` | ProductViewer3D, RoomScene3D, FurnitureMesh, RoomBuilder |
-| 2D Canvas | `components/canvas/` | FloorPlanCanvas, Wall Drawing, Furniture2D |
-| Store | `store/` | cartStore, authStore, roomDesignStore, uiStore (Zustand) |
-| API Client | `api/` | axios instances, API functions cho từng resource |
-| Types | `types/` | TypeScript interfaces: Product, Order, Room, User... |
+| Pages | `pages/` | HomePage, ShopPage, ProductDetailPage, CartPage, CheckoutPage, OrdersPage, RoomDesignerPage, SharedDesignPage, LoginPage, RegisterPage, SellerDashboardPage, SellerStorePage, AdminDashboard, PaymentReturnPage, ShowroomPage, ShowroomViewPage |
+| 3D Core | `components/3d/` | ProductViewer3D.tsx — viewer 3D tương tác trên trang sản phẩm |
+| Room Components | `components/room/` | FloorPlanCanvas.tsx (vẽ 2D), RoomScene3D.tsx (phòng 3D đầy đủ), FurnitureCatalogPanel.tsx, ShowroomScene.tsx (canvas FPS + GLB loader), FPSController.tsx (WASD + PointerLock + collision) |
+| Layout | `components/layout/` | Navbar.tsx — thanh điều hướng toàn app |
+| Common | `components/common/` | ProtectedRoute.tsx — bảo vệ route cần đăng nhập |
+| UI | `components/ui/` | ProductCard.tsx — card hiển thị sản phẩm |
+| Store | `store/` | cartStore.ts, authStore.ts, roomStore.ts (Zustand) |
+| API Client | `api/` | client.ts, auth.ts, products.ts, orders.ts, rooms.ts, sellers.ts, users.ts, admin.ts, coupons.ts |
+| Types | `types/` | index.ts — tất cả TypeScript interfaces (Product, Order, Room, User...) |
+| Utils | `utils/` | format.ts — hàm tiện ích định dạng |
+| Data | `data/` | mockProducts.ts — dữ liệu mẫu sản phẩm, showrooms.ts — danh sách 14 phòng mẫu tĩnh |
 
 **Backend (`/server/src/`):**
 
 | Module | Thư mục | Trách nhiệm |
 |---|---|---|
-| Auth | `auth/` | JWT, Google OAuth, password hashing |
-| Products | `products/` | CRUD sản phẩm, upload 3D model, catalog |
-| Orders | `orders/` | Tạo đơn, xử lý trạng thái, tích hợp thanh toán |
-| Room Designs | `rooms/` | Lưu/tải thiết kế phòng, chia sẻ |
-| Sellers | `sellers/` | Gian hàng thương nhân, dashboard |
-| Users | `users/` | Profile, wishlist, đánh giá |
-| Admin | `admin/` | Quản trị toàn hệ thống |
+| Auth | `auth/` | JWT, Google OAuth, password hashing (router + service) |
+| Products | `products/` | CRUD sản phẩm, upload 3D model, catalog (router + service) |
+| Orders | `orders/` | Tạo đơn, xử lý trạng thái, tích hợp thanh toán (router + service) |
+| Room Designs | `rooms/` | Lưu/tải thiết kế phòng, chia sẻ (router) |
+| Sellers | `sellers/` | Gian hàng thương nhân, dashboard (router + service) |
+| Users | `users/` | Profile, wishlist, đánh giá (router) |
+| Admin | `admin/` | Quản trị toàn hệ thống (router + service) |
+| Coupons | `coupons/` | Quản lý mã giảm giá, validate (router) |
+| Middleware | `middleware/` | jwt.middleware.ts — xác thực JWT cho protected routes |
+| Lib | `lib/` | prisma.ts — Prisma client singleton |
+| Types | `types/` | index.ts — shared TypeScript interfaces |
 
 ---
 
@@ -350,6 +376,32 @@ Kiến trúc **Client–Server** với frontend React SPA giao tiếp với back
   width: number,     // mét
   height: number,    // mét — cửa ra vào: 2.1, cửa sổ: 1.2 (mặc định)
   type: 'door' | 'window'
+}
+```
+
+#### ShowroomRoom
+
+```typescript
+export interface ShowroomFurniturePlacement {
+  productSlug: string;   // khớp slug sản phẩm trong catalog
+  meshNames: string[];   // tên object/mesh trong GLB để detect click trực tiếp
+}
+
+export interface ShowroomRoom {
+  id: string;
+  name: string;
+  style: FurnitureStyle;
+  roomType: Exclude<RoomType, 'all'>;
+  description: string;
+  previewImage: string;
+  roomSize: { width: number; depth: number; height: number }; // dùng cho FPS collision boundary
+  sceneUrl: string;           // /rooms/xxx.glb — file phòng đầy đủ với PBR materials baked
+  sceneScale?: number;        // điều chỉnh tỉ lệ GLB nếu export sai scale (mặc định 1)
+  environmentPreset: string;  // HDR preset từ @react-three/drei (apartment | city | dawn | ...)
+  furniture: ShowroomFurniturePlacement[];
+  cameraHeight?: number;      // chiều cao mắt camera (mặc định 1.6m)
+  cameraStart?: { x?: number; z?: number }; // vị trí ban đầu camera trong phòng
+  comingSoon?: boolean;       // true → hiển thị card khóa grayscale, không thể vào
 }
 ```
 
@@ -530,6 +582,105 @@ WHERE width_cm <= $roomWidth * 100 * 0.6
   AND depth_cm <= $roomDepth * 100 * 0.6
 ```
 
+### 3.5 Virtual Showroom
+
+#### Kiến trúc tổng quan
+
+Toàn bộ phòng là 1 file GLB duy nhất (PBR materials baked, không dựng procedural). Canvas React Three Fiber chiếm toàn màn hình. Popup sản phẩm là HTML overlay đè lên Canvas.
+
+```
+ShowroomViewPage (HTML)
+├── ShowroomScene (R3F Canvas — fullscreen)
+│   ├── RendererSetup (ACES tonemapping, SRGBColorSpace)
+│   ├── Environment preset (HDR từ Drei CDN)
+│   ├── ambientLight
+│   ├── GLBRoomScene
+│   │   └── <primitive object={clonedGLB}> (onClick / onPointerOver / onPointerOut)
+│   └── FPSController (PointerLockControls + WASD)
+└── ProductPopup (HTML overlay — hiện khi selectedProduct != null)
+```
+
+#### FPS Controller (`FPSController.tsx`)
+
+- `PointerLockControls` từ Drei — khóa chuột khi click vào Canvas
+- `useRef<Set<string>>` track phím đang giữ — **không dùng state** để tránh re-render
+- `useFrame`: nếu controls chưa lock thì return sớm; tính vector forward/right từ `camera.rotation`; clamp vào boundary
+
+```
+WALL_MARGIN = 0.4m
+halfW = roomSize.width / 2 - WALL_MARGIN
+halfD = roomSize.depth / 2 - WALL_MARGIN
+camera.x = clamp(camera.x + dx, -halfW, halfW)
+camera.z = clamp(camera.z + dz, -halfD, halfD)
+camera.y = eyeHeight ?? 1.6   // fix mỗi frame — không thể bay lên/xuống
+```
+
+- Khi `isPopupOpen === true`: tự động `controls.unlock()` để trả lại con trỏ chuột
+
+#### Mesh Click Detection (`ShowroomScene.tsx`)
+
+1. Load GLB qua `useGLTF(room.sceneUrl)`, clone scene (`scene.clone(true)`), bật `castShadow / receiveShadow`
+2. DEV mode: log tất cả object names để developer điền `meshNames`
+
+```typescript
+if (import.meta.env.DEV) {
+  const names: string[] = [];
+  c.traverse(obj => { if (obj.name) names.push(obj.name); });
+  console.log(`[Showroom] "${room.name}" object names:`, names.sort());
+}
+```
+
+3. `onClick` trên `<primitive>`: duyệt `e.object` lên hierarchy qua `.parent` — tìm `ShowroomFurniturePlacement` có `meshNames` khớp
+4. **Guard quan trọng**: chỉ xử lý click khi `isLocked === true` — tránh trigger popup ngay lần click đầu tiên để vào FPS mode
+5. `onPointerOver`: đổi cursor → `pointer` nếu là furniture mesh, `crosshair` nếu không
+
+#### Product Data Fetching (`ShowroomViewPage.tsx`)
+
+Khi click mesh khớp `meshNames`, `ShowroomScene` gọi `onFurnitureClick(productSlug)` lên `ShowroomViewPage`. Trang này fetch dữ liệu thực từ database — **không dùng mock data**:
+
+```typescript
+const fetchingRef = useRef(false);  // guard chống double-click race condition
+
+const handleFurnitureClick = useCallback(async (productSlug: string) => {
+  if (fetchingRef.current) return;           // chặn re-entry đồng bộ
+  fetchingRef.current = true;
+  setLoadingProduct(true);
+  setSelectedProduct(null);
+  setAddedToCart(false);
+  try {
+    const result = await getProduct(productSlug); // GET /products/:slug
+    setSelectedProduct(result.product);
+  } catch {
+    // slug không khớp sản phẩm nào → popup không hiện
+  } finally {
+    setLoadingProduct(false);
+    fetchingRef.current = false;
+  }
+}, []);
+```
+
+**Tại sao dùng `useRef` thay `useState` để guard?** Khi pointer lock được release, browser bắn thêm 1 sự kiện click vào R3F canvas. Tại thời điểm đó `isLocked` React state chưa update (async), nên handler có thể fire 2 lần liên tiếp — lần 2 sẽ gọi `setSelectedProduct(null)` và đóng popup vừa mở. `fetchingRef.current` là synchronous — block ngay lần gọi thứ 2 trước khi bất kỳ async operation nào bắt đầu.
+
+**Loading state**: `isPopupOpen = selectedProduct !== null || loadingProduct`. Khi đang fetch, overlay hiện spinner thay vì card sản phẩm.
+
+#### Workflow thêm sản phẩm clickable
+
+1. Mở DevTools → vào phòng → tìm log `[Showroom] "Tên phòng" object names: [...]`
+2. Xác định tên mesh của đồ vật cần click
+3. Điền vào `meshNames[]` trong `showrooms.ts`:
+   ```typescript
+   { productSlug: 'sofa-nordic-3-cho', meshNames: ['Sofa_Group', 'Cushion'] }
+   ```
+4. Reload — click đồ vật → popup hiện đúng sản phẩm
+
+#### Assets
+
+| Asset | Vị trí | Ghi chú |
+|---|---|---|
+| GLB phòng | `/client/public/rooms/*.glb` | File phòng đầy đủ với PBR materials baked |
+| Preview ảnh | `/client/public/image/*.png` | Ảnh tĩnh cho card gallery |
+| HDR environment | CDN (qua Drei `<Environment preset>`) | Không cần file local |
+
 ---
 
 ## 4. REST API Endpoints
@@ -637,49 +788,69 @@ function verifyVNPaySignature(params, secretKey) {
 
 ### 4.7 Admin API
 
+Tất cả endpoints đều yêu cầu `role = admin`. Auth: JWT Bearer token.
+
+**Stats**
+
 | Method | Endpoint | Mô tả |
 |---|---|---|
-| `GET` | `/admin/sellers` | Danh sách gian hàng (pending/active) |
-| `PUT` | `/admin/sellers/:id/status` | Duyệt/từ chối gian hàng |
-| `GET` | `/admin/products` | Quản lý sản phẩm toàn hệ thống |
-| `GET` | `/admin/orders` | Tất cả đơn hàng |
-| `GET` | `/admin/stats` | Thống kê tổng quan |
-| `POST` | `/admin/coupons` | Tạo mã giảm giá |
+| `GET` | `/admin/stats` | Thống kê tổng quan (user, seller, product, revenue) |
 
-### 4.8 File Upload API (3D Models & Images)
+**Sellers**
 
-Upload file **không** đi qua backend trực tiếp — dùng **S3 Presigned URL** để tránh backend làm proxy cho file lớn.
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/admin/sellers` | Danh sách gian hàng, lọc theo `?status=` |
+| `PUT` | `/admin/sellers/:id/status` | Duyệt / từ chối / tạm khóa gian hàng |
+
+**Categories**
+
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/admin/categories` | Danh sách tất cả danh mục (dùng cho form tạo sản phẩm) |
+
+**Products**
+
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/admin/products` | Danh sách sản phẩm, phân trang, lọc `?status=` |
+| `POST` | `/admin/products` | **Tạo sản phẩm mới** (name, sellerId, categoryId, price, …) |
+| `PUT` | `/admin/products/:id` | Cập nhật thông tin sản phẩm (name, price, salePrice, description) |
+| `PUT` | `/admin/products/:id/status` | Đổi trạng thái active / inactive / draft |
+| `GET` | `/admin/products/:id/images` | Danh sách ảnh của sản phẩm |
+| `POST` | `/admin/products/:id/images` | Thêm ảnh vào sản phẩm |
+| `DELETE` | `/admin/products/:id/images/:imageId` | Xóa ảnh |
+| `PUT` | `/admin/products/:id/images/:imageId/primary` | Đặt ảnh làm ảnh chính |
+
+**Coupons**
+
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/admin/coupons` | Danh sách mã giảm giá |
+| `POST` | `/admin/coupons` | Tạo mã giảm giá mới |
+| `PUT` | `/admin/coupons/:id/toggle` | Bật / tắt coupon |
+
+### 4.8 File Upload API
 
 | Method | Endpoint | Mô tả | Auth |
 |---|---|---|---|
-| `POST` | `/upload/presign` | Tạo presigned URL upload lên S3 | Seller |
-| `POST` | `/upload/confirm` | Xác nhận upload thành công, lưu URL vào DB | Seller |
+| `POST` | `/upload/image` | Upload ảnh sản phẩm, trả về URL public | Required |
 
-**Flow upload file:**
+**Triển khai hiện tại (local Multer):**
 
 ```
-1. Frontend gọi POST /upload/presign
-   Body: { filename: "sofa.glb", contentType: "model/gltf-binary", fileSize: 4200000 }
-
-2. Backend validate:
-   - contentType phải là image/* hoặc model/gltf-binary
-   - fileSize <= 10MB (ảnh) hoặc <= 50MB (3D model)
-   - Sinh key: sellers/{sellerId}/products/{uuid}.glb
-
-3. Backend trả về presigned URL (expire 5 phút):
-   { uploadUrl: "https://s3.amazonaws.com/...", fileKey: "sellers/..." }
-
-4. Frontend PUT trực tiếp lên S3 (không qua backend)
-
-5. Frontend gọi POST /upload/confirm
-   Body: { fileKey: "sellers/..." }
-   → Backend xác minh file tồn tại trên S3, trả về URL công khai
+1. Frontend gửi FormData với field "file" (Content-Type do browser tự set — không set thủ công)
+2. Backend (Multer) nhận file, lưu vào client/public/uploads/{uuid}.{ext}
+3. Express serve static tại /uploads/* → URL dạng /uploads/abc123.jpg
+4. Response: { success: true, data: { url: "/uploads/abc123.jpg" } }
 ```
 
 **Validation:**
-- Chỉ cho phép: `.jpg`, `.png`, `.webp` (ảnh) và `.glb`, `.gltf` (3D model)
-- Ảnh sản phẩm tối đa 10MB, model 3D tối đa 50MB
-- Kiểm tra magic bytes (file header) server-side sau khi upload để tránh bypass extension
+- Chỉ cho phép: `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`
+- Tối đa 8 MB/file
+- Filename được đổi thành UUID để tránh trùng và path traversal
+
+> **Lưu ý:** File lưu local phù hợp cho development. Khi deploy production, thay Multer `diskStorage` bằng S3 multipart upload hoặc dùng Presigned URL flow để backend không làm proxy cho file lớn.
 
 ### 4.9 Response Format chuẩn
 
@@ -985,91 +1156,120 @@ Dự án được chia thành các sprint nhỏ, mỗi sprint tập trung hoàn 
 Monorepo với 2 workspace: `client` (React + TypeScript) và `server` (Node.js + Express + Prisma).
 
 ```
-furniture-marketplace/
-├── package.json                  # Root — workspaces: ["client", "server"]
+vr/                                       # Monorepo root
+├── package.json                          # workspaces: ["client", "server"]
+├── .env / .env.example                   # Biến môi trường (JWT secret, DB URL, S3, OAuth...)
+├── index.html                            # Root HTML (legacy)
 │
-├── client/                       # React 18 + TypeScript + Vite
+├── client/                               # React 19 + TypeScript + Vite
 │   ├── index.html
-│   ├── vite.config.ts
-│   ├── tsconfig.json
+│   ├── vite.config.ts                    # Dev server proxy → backend :3001
+│   ├── tsconfig.json / tsconfig.app.json
+│   ├── tailwind.config.js
+│   ├── postcss.config.js
+│   ├── eslint.config.js
 │   └── src/
-│       ├── main.tsx
-│       ├── App.tsx
+│       ├── main.tsx                      # React entry point
+│       ├── App.tsx                       # Router + 14 routes
+│       ├── index.css                     # Tailwind directives + global styles
 │       ├── pages/
-│       │   ├── Shop.tsx
-│       │   ├── ProductDetail.tsx
-│       │   ├── Cart.tsx
-│       │   ├── Checkout.tsx
-│       │   ├── RoomDesigner.tsx
-│       │   ├── Profile.tsx
-│       │   └── SellerDashboard.tsx
+│       │   ├── HomePage.tsx              # Trang chủ — fetch API: "Nổi bật" (rating desc) + "Bán chạy" (sold desc)
+│       │   ├── ShopPage.tsx              # Catalog sản phẩm, lọc, tìm kiếm
+│       │   ├── ProductDetailPage.tsx     # Chi tiết sản phẩm + viewer 3D
+│       │   ├── CartPage.tsx              # Giỏ hàng
+│       │   ├── CheckoutPage.tsx          # Thanh toán, chọn địa chỉ
+│       │   ├── OrdersPage.tsx            # Lịch sử đơn hàng
+│       │   ├── PaymentReturnPage.tsx     # Callback sau thanh toán VNPay/MoMo
+│       │   ├── RoomDesignerPage.tsx      # Room designer 2D/3D
+│       │   ├── SharedDesignPage.tsx      # Xem thiết kế qua link chia sẻ
+│       │   ├── LoginPage.tsx             # Đăng nhập
+│       │   ├── RegisterPage.tsx          # Đăng ký tài khoản
+│       │   ├── SellerDashboardPage.tsx   # Dashboard thương nhân
+│       │   ├── SellerStorePage.tsx       # Trang gian hàng public
+│       │   ├── AdminDashboard.tsx        # Quản trị hệ thống
+│       │   ├── ShowroomPage.tsx          # Gallery phòng mẫu, bộ lọc loại/phong cách
+│       │   └── ShowroomViewPage.tsx      # Fullscreen FPS viewer + popup sản phẩm
 │       ├── components/
 │       │   ├── 3d/
-│       │   │   ├── ProductViewer3D.tsx   # React Three Fiber viewer
-│       │   │   ├── RoomScene3D.tsx       # Phòng 3D đầy đủ
-│       │   │   ├── FurnitureMesh.tsx     # GLTF model renderer
-│       │   │   └── RoomBuilder.ts        # 2D → 3D converter
-│       │   ├── canvas/
-│       │   │   ├── FloorPlanCanvas.tsx   # Konva.js 2D floor plan
-│       │   │   └── Furniture2D.tsx       # Icon đồ trên canvas
-│       │   ├── shop/
-│       │   │   ├── ProductCard.tsx
-│       │   │   ├── FilterPanel.tsx
-│       │   │   └── ProductGrid.tsx
-│       │   └── common/
-│       │       ├── Navbar.tsx
-│       │       └── ReviewList.tsx
-│       ├── store/                        # Zustand stores
-│       │   ├── cartStore.ts
-│       │   ├── authStore.ts
-│       │   ├── roomDesignStore.ts
-│       │   └── uiStore.ts
-│       ├── api/                          # Axios instances + API calls
-│       │   ├── client.ts
+│       │   │   └── ProductViewer3D.tsx   # React Three Fiber — viewer sản phẩm 3D
+│       │   ├── room/
+│       │   │   ├── FloorPlanCanvas.tsx   # Canvas 2D vẽ sơ đồ phòng (HTML5 Canvas)
+│       │   │   ├── RoomScene3D.tsx       # Phòng 3D đầy đủ (R3F)
+│       │   │   ├── FurnitureCatalogPanel.tsx  # Panel chọn đồ nội thất
+│       │   │   ├── ShowroomScene.tsx     # Canvas R3F — load GLB phòng, click detection
+│       │   │   └── FPSController.tsx     # PointerLock + WASD + room boundary collision
+│       │   ├── layout/
+│       │   │   └── Navbar.tsx            # Thanh điều hướng toàn app
+│       │   ├── common/
+│       │   │   └── ProtectedRoute.tsx    # HOC bảo vệ route cần đăng nhập
+│       │   └── ui/
+│       │       └── ProductCard.tsx       # Card hiển thị sản phẩm
+│       ├── store/                        # Zustand stores (persist)
+│       │   ├── authStore.ts              # User auth state
+│       │   ├── cartStore.ts              # Giỏ hàng
+│       │   └── roomStore.ts              # Trạng thái room designer
+│       ├── api/                          # Axios instances + API functions
+│       │   ├── client.ts                 # Axios config + JWT refresh interceptor
+│       │   ├── auth.ts
 │       │   ├── products.ts
 │       │   ├── orders.ts
-│       │   └── rooms.ts
-│       └── types/                        # TypeScript interfaces
-│           ├── product.ts
-│           ├── order.ts
-│           ├── room.ts
-│           └── user.ts
+│       │   ├── rooms.ts
+│       │   ├── sellers.ts
+│       │   ├── users.ts
+│       │   ├── admin.ts
+│       │   └── coupons.ts
+│       ├── types/
+│       │   └── index.ts                  # Tất cả TypeScript interfaces (Product, Order, Room, User...)
+│       ├── utils/
+│       │   └── format.ts                 # Hàm tiện ích (format tiền, ngày...)
+│       ├── data/
+│       │   ├── mockProducts.ts           # Dữ liệu mẫu sản phẩm (dev)
+│       │   └── showrooms.ts              # 14 phòng mẫu tĩnh (GLB + metadata)
+│       ├── assets/                       # Ảnh, SVG tĩnh
+│       └── public/
+│           └── rooms/                    # GLB phòng mẫu (living_scandinavian.glb, ...)
 │
-├── server/                       # Node.js + Express + TypeScript
+├── server/                               # Node.js + Express + TypeScript
 │   ├── tsconfig.json
 │   ├── prisma/
-│   │   └── schema.prisma
+│   │   ├── schema.prisma                 # Database schema
+│   │   └── dev.db                        # SQLite database file
 │   └── src/
-│       ├── index.ts              # Express app entry, Socket.io setup
+│       ├── index.ts                      # Express app entry, Socket.io setup, mount routes
 │       ├── auth/
 │       │   ├── auth.router.ts
-│       │   ├── auth.service.ts
-│       │   └── jwt.middleware.ts
+│       │   └── auth.service.ts           # JWT, bcrypt, Google OAuth
 │       ├── products/
 │       │   ├── products.router.ts
 │       │   └── products.service.ts
 │       ├── orders/
 │       │   ├── orders.router.ts
-│       │   ├── orders.service.ts
-│       │   └── payment/
-│       │       ├── vnpay.ts
-│       │       └── momo.ts
+│       │   └── orders.service.ts         # Tạo đơn, tích hợp VNPay/MoMo
 │       ├── rooms/
-│       │   ├── rooms.router.ts
-│       │   └── rooms.service.ts
+│       │   └── rooms.router.ts           # Lưu/tải/chia sẻ thiết kế phòng
 │       ├── sellers/
 │       │   ├── sellers.router.ts
 │       │   └── sellers.service.ts
 │       ├── users/
-│       │   ├── users.router.ts
-│       │   └── users.service.ts
+│       │   └── users.router.ts           # Profile, wishlist, địa chỉ
 │       ├── admin/
 │       │   ├── admin.router.ts
 │       │   └── admin.service.ts
-│       └── upload/
-│           └── upload.router.ts  # Presigned URL handler
+│       ├── coupons/
+│       │   └── coupons.router.ts         # Validate & áp dụng mã giảm giá
+│       ├── upload/
+│       │   └── upload.router.ts          # POST /upload/image — Multer, lưu local /uploads/
+│       ├── middleware/
+│       │   └── jwt.middleware.ts         # Xác thực JWT cho protected routes
+│       ├── lib/
+│       │   └── prisma.ts                 # Prisma client singleton
+│       └── types/
+│           └── index.ts                  # Shared TypeScript interfaces
 │
-└── README.md
+└── js/                                   # Legacy vanilla JS (prototype ban đầu)
+    ├── main.js, catalog.js, ui.js
+    ├── furniture-2d.js, furniture-3d.js
+    ├── room-builder.js, room-draw.js, scene.js
 ```
 
 ### 6.3 Rủi ro & Giải pháp

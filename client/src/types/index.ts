@@ -52,7 +52,7 @@ export interface Category {
   slug: string;
 }
 
-export type RoomType = 'living' | 'bedroom' | 'kitchen' | 'office' | 'all';
+export type RoomType = 'living' | 'bedroom' | 'kitchen' | 'office' | 'dining' | 'bathroom' | 'villa' | 'all';
 
 export type FurnitureStyle =
   | 'Scandinavian'
@@ -60,7 +60,8 @@ export type FurnitureStyle =
   | 'Japandi'
   | 'Wabi-sabi'
   | 'Modern'
-  | 'Classic';
+  | 'Classic'
+  | 'Minimalist';
 
 // ─── Cart ─────────────────────────────────────────────────────────────────────
 

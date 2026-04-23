@@ -43,6 +43,14 @@ export function Navbar() {
             Thiết kế phòng
           </NavLink>
           <NavLink
+            to="/showroom"
+            className={({ isActive }) =>
+              `px-3 py-1.5 rounded-lg text-sm font-medium transition ${isActive ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`
+            }
+          >
+            Showroom 3D
+          </NavLink>
+          <NavLink
             to="/community"
             className={({ isActive }) =>
               `px-3 py-1.5 rounded-lg text-sm font-medium transition ${isActive ? 'bg-primary-50 text-primary-700' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'}`

@@ -31,7 +31,8 @@ export function ShopPage() {
   const style      = params.get('style') ?? '';
   const category   = params.get('category') ?? '';
   const sortBy     = (params.get('sort') ?? 'newest') as 'newest' | 'price_asc' | 'price_desc' | 'rating' | 'sold';
-  const maxPrice   = Number(params.get('maxPrice') ?? 50000000);
+  const maxPriceParam = params.get('maxPrice');
+  const maxPrice   = Number(maxPriceParam ?? 50000000);
   const page       = Number(params.get('page') ?? 1);
 
   const set = (key: string, val: string) => {
@@ -55,7 +56,7 @@ export function ShopPage() {
         category: category || undefined,
         style: style || undefined,
         roomType: roomType !== 'all' ? roomType : undefined,
-        maxPrice,
+        maxPrice: maxPriceParam ? maxPrice : undefined,
         sortBy,
         page,
         limit: LIMIT,
@@ -67,7 +68,7 @@ export function ShopPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, roomType, style, category, maxPrice, sortBy, page]);
+  }, [q, roomType, style, category, maxPriceParam, sortBy, page]);
 
   useEffect(() => { fetchProducts(); }, [fetchProducts]);
 

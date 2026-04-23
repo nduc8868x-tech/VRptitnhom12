@@ -1,5 +1,31 @@
 import { prisma } from '../lib/prisma';
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function generateSlug(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[àáạảãâầấậẩẫăằắặẳẵ]/g, 'a')
+    .replace(/[èéẹẻẽêềếệểễ]/g, 'e')
+    .replace(/[ìíịỉĩ]/g, 'i')
+    .replace(/[òóọỏõôồốộổỗơờớợởỡ]/g, 'o')
+    .replace(/[ùúụủũưừứựửữ]/g, 'u')
+    .replace(/[ỳýỵỷỹ]/g, 'y')
+    .replace(/đ/g, 'd')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .trim();
+  const suffix = Math.random().toString(36).slice(2, 7);
+  return `${slug}-${suffix}`;
+}
+
+// ─── Categories ───────────────────────────────────────────────────────────────
+
+export async function getCategories() {
+  return prisma.category.findMany({ orderBy: { name: 'asc' } });
+}
+
 // ─── Sellers ──────────────────────────────────────────────────────────────────
 
 export async function getSellers(status?: string) {
@@ -56,6 +82,8 @@ export async function getAdminProducts(page = 1, limit = 20, status?: string) {
     name: p.name,
     slug: p.slug,
     price: Number(p.price),
+    salePrice: p.salePrice ? Number(p.salePrice) : undefined,
+    description: p.description,
     status: p.status,
     stock: p.stock,
     sellerName: p.seller.shopName,
@@ -69,8 +97,113 @@ export async function getAdminProducts(page = 1, limit = 20, status?: string) {
   return { products, total, page, limit };
 }
 
+interface CreateProductInput {
+  name: string;
+  sellerId: string;
+  categoryId: string;
+  price: number;
+  salePrice?: number;
+  description?: string;
+  stock?: number;
+  status?: 'draft' | 'active' | 'inactive';
+}
+
+export async function createAdminProduct(data: CreateProductInput) {
+  const slug = generateSlug(data.name);
+  const product = await prisma.product.create({
+    data: {
+      sellerId: data.sellerId,
+      categoryId: data.categoryId,
+      name: data.name,
+      slug,
+      price: data.price,
+      salePrice: data.salePrice,
+      description: data.description,
+      stock: data.stock ?? 0,
+      status: data.status ?? 'draft',
+    },
+    include: {
+      seller: { select: { shopName: true, slug: true } },
+      category: { select: { name: true } },
+      images: { where: { isPrimary: true }, take: 1 },
+    },
+  });
+
+  return {
+    id: product.id,
+    name: product.name,
+    slug: product.slug,
+    price: Number(product.price),
+    salePrice: product.salePrice ? Number(product.salePrice) : undefined,
+    description: product.description ?? undefined,
+    status: product.status,
+    stock: product.stock,
+    sellerName: product.seller.shopName,
+    sellerSlug: product.seller.slug,
+    categoryName: product.category.name,
+    primaryImage: product.images[0]?.url,
+    soldCount: product.soldCount,
+    createdAt: product.createdAt.toISOString(),
+  };
+}
+
 export async function updateProductStatus(id: string, status: 'active' | 'inactive' | 'draft') {
   return prisma.product.update({ where: { id }, data: { status } });
+}
+
+export async function getProductImages(productId: string) {
+  return prisma.productImage.findMany({
+    where: { productId },
+    orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+  });
+}
+
+export async function addProductImage(productId: string, url: string, isPrimary: boolean) {
+  if (isPrimary) {
+    await prisma.productImage.updateMany({ where: { productId }, data: { isPrimary: false } });
+  }
+  const count = await prisma.productImage.count({ where: { productId } });
+  return prisma.productImage.create({
+    data: { id: crypto.randomUUID(), productId, url, isPrimary, sortOrder: count },
+  });
+}
+
+export async function deleteProductImage(imageId: string) {
+  return prisma.productImage.delete({ where: { id: imageId } });
+}
+
+export async function setProductImagePrimary(imageId: string, productId: string) {
+  await prisma.productImage.updateMany({ where: { productId }, data: { isPrimary: false } });
+  return prisma.productImage.update({ where: { id: imageId }, data: { isPrimary: true } });
+}
+
+export async function updateAdminProduct(id: string, data: {
+  name?: string;
+  price?: number;
+  salePrice?: number | null;
+  description?: string;
+  primaryImage?: string;
+}) {
+  const { primaryImage, ...fields } = data;
+
+  await prisma.product.update({
+    where: { id },
+    data: {
+      ...(fields.name       !== undefined && { name: fields.name }),
+      ...(fields.price      !== undefined && { price: fields.price }),
+      ...(fields.salePrice  !== undefined && { salePrice: fields.salePrice }),
+      ...(fields.description !== undefined && { description: fields.description }),
+    },
+  });
+
+  if (primaryImage !== undefined) {
+    const existing = await prisma.productImage.findFirst({ where: { productId: id, isPrimary: true } });
+    if (existing) {
+      await prisma.productImage.update({ where: { id: existing.id }, data: { url: primaryImage } });
+    } else {
+      await prisma.productImage.create({ data: { productId: id, url: primaryImage, isPrimary: true, sortOrder: 0 } });
+    }
+  }
 }
 
 // ─── Stats ────────────────────────────────────────────────────────────────────

@@ -12,6 +12,8 @@ import { SharedDesignPage } from './pages/SharedDesignPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { PaymentReturnPage } from './pages/PaymentReturnPage';
+import { ShowroomPage } from './pages/ShowroomPage';
+import { ShowroomViewPage } from './pages/ShowroomViewPage';
 import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ProtectedRoute from './components/common/ProtectedRoute';
@@ -46,6 +48,8 @@ function App() {
               </ProtectedRoute>
             } />
             <Route path="/design/shared/:token" element={<SharedDesignPage />} />
+            <Route path="/showroom"             element={<ShowroomPage />} />
+            <Route path="/showroom/:id"          element={<ShowroomViewPage />} />
             <Route path="/community"     element={<PlaceholderPage title="Cộng đồng" />} />
             <Route path="/profile"       element={
               <ProtectedRoute>
